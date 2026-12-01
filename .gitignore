@@ -1,0 +1,102 @@
+# ============================================================
+# Buildroot External Package for Allwinner V3LP
+# .gitignore - Exclude unnecessary files from git repository
+# ============================================================
+
+# ============================================================
+# 编译产物和构建文件 (Build Artifacts) - NEVER commit
+# ============================================================
+# Binary outputs
+output/
+bin/
+boot/
+images/
+
+# Temporary files
+tmp*/
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+
+# ============================================================
+# 压缩包文件 (Distribution packages) - Upload as tarball separately
+# ============================================================
+*.tar.gz
+*.tgz
+*.zip
+*.deb
+*.rpm
+
+# ============================================================
+# 系统配置文件和缓存 (System config and cache)
+# ============================================================
+.env
+.venv/
+venv/
+ENV/
+env/
+*.log
+
+# ============================================================
+# IDE 和编辑器文件 (IDE & Editor files)
+# ============================================================
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+.settings/
+*.tmPreferences
+
+# ============================================================
+# Shell 历史命令和编辑记录
+# ============================================================
+.history
+.history.*
+.editorconfig
+
+# ============================================================
+# 日志文件 (Log files)
+# ============================================================
+*.log
+logs/*
+
+# ============================================================
+# 系统生成的空文件和目录
+# ============================================================
+.mnt/
+.proc/
+.run/
+.sys/
+.dev/
+
+# ============================================================
+# Keyrings and security keys
+# ============================================================
+*.key
+*.pem
+*.pub
+
+# ============================================================
+# Buildroot specific
+# ============================================================
+br_config/
+linux-nconfig/
+uboot-nconfig/
+busybox-menuconfig/
+
+# ============================================================
+# Notes about keeping in git (KEEP THESE)
+# ============================================================
+# The following should ALWAYS be in git:
+# - Config.in           # Buildroot external config
+# - external.desc       # Package description
+# - external.mk         # Build rules
+# - README.md           # Documentation
+# - NOTES               # Important notes
+# - TODO                # Development tasks
+# - board/              # Board-specific configs
+# - configs/            # Kernel configs
+# - package/            # External packages (h264enc_demo, libcedarc)
+# - patches/            # Custom patches

@@ -1,0 +1,156 @@
+--- a/drivers/gpu/drm/panel/panel-sitronix-st7701.c
++++ b/drivers/gpu/drm/panel/panel-sitronix-st7701.c
+@@ -18,6 +18,7 @@
+ #include <linux/spi/spi.h>
+ 
+ #include <video/mipi_display.h>
++#include <linux/media-bus-format.h>
+ 
+ /* Command2 BKx selection command */
+ #define ST7701_CMD2BKX_SEL			0xFF
+@@ -466,7 +467,7 @@
+ 	ST7701_WRITE(st7701, 0xEF, 0x08, 0x08, 0x08, 0x45, 0x3F, 0x54);
+ 	st7701_switch_cmd_bkx(st7701, false, 0);
+ 	ST7701_WRITE(st7701, MIPI_DCS_SET_ADDRESS_MODE, 0x17);
+-	ST7701_WRITE(st7701, MIPI_DCS_SET_PIXEL_FORMAT, 0x77);
++	ST7701_WRITE(st7701, MIPI_DCS_SET_PIXEL_FORMAT, 0x60);
+ 	ST7701_WRITE(st7701, MIPI_DCS_EXIT_SLEEP_MODE, 0x00);
+ 	msleep(120);
+ }
+@@ -542,6 +543,44 @@
+ 	ST7701_WRITE(st7701, MIPI_DCS_SET_ADDRESS_MODE, 0);
+ }
+ 
++static void custom_21inch_gip_sequence(struct st7701 *st7701)
++{
++	/* 厂家初始化序列开头的 BK3 密码解锁指令 */
++	st7701_switch_cmd_bkx(st7701, true, 3);
++	ST7701_WRITE(st7701, 0xEF, 0x08);
++
++	/* 切回 BK0 补充厂家指定的 0xCC 扫描配置 */
++	st7701_switch_cmd_bkx(st7701, true, 0);
++	ST7701_WRITE(st7701, 0xCC, 0x10);
++
++	/* 切回 BK1 下发 GIP 与电源时序 */
++	st7701_switch_cmd_bkx(st7701, true, 1);
++	ST7701_WRITE(st7701, 0xE0, 0x00, 0x00, 0x02);
++	ST7701_WRITE(st7701, 0xE1, 0x05, 0xC0, 0x07, 0xC0, 0x04, 0xC0, 0x06,
++		     0xC0, 0x00, 0x44, 0x44);
++	ST7701_WRITE(st7701, 0xE2, 0x10, 0x10, 0x33, 0x33, 0xEC, 0xC0, 0x00,
++		     0x00, 0xEC, 0xC0, 0x00, 0x00, 0x00);
++	ST7701_WRITE(st7701, 0xE3, 0x00, 0x00, 0x11, 0x11);
++	ST7701_WRITE(st7701, 0xE4, 0x44, 0x44);
++	ST7701_WRITE(st7701, 0xE5, 0x09, 0xF1, 0x10, 0xFA, 0x0B, 0xF3, 0x10,
++		     0xFA, 0x05, 0xED, 0x10, 0xFA, 0x07, 0xEF, 0x10, 0xFA);
++	ST7701_WRITE(st7701, 0xE6, 0x00, 0x00, 0x11, 0x11);
++	ST7701_WRITE(st7701, 0xE7, 0x44, 0x44);
++	ST7701_WRITE(st7701, 0xE8, 0x08, 0xF0, 0x10, 0xFA, 0x0A, 0xF2, 0x10,
++		     0xFA, 0x04, 0xEC, 0x10, 0xFA, 0x06, 0xEE, 0x10, 0xFA);
++	ST7701_WRITE(st7701, 0xEB, 0x02, 0x01, 0xE4, 0xE4, 0x44, 0x88, 0x00);
++	ST7701_WRITE(st7701, 0xED, 0xFF, 0x04, 0x56, 0x7F, 0xBA, 0x2F, 0xFF,
++		     0xFF, 0xFF, 0xFF, 0xF2, 0xAB, 0xF7, 0x65, 0x40, 0xFF);
++	ST7701_WRITE(st7701, 0xEF, 0x10, 0x0D, 0x04, 0x08, 0x3F, 0x1F);
++
++	/* 切回 Command1 并将接口像素格式设为 18-bit RGB666 (匹配底板硬件接线) */
++	st7701_switch_cmd_bkx(st7701, false, 0);
++	ST7701_WRITE(st7701, MIPI_DCS_SET_PIXEL_FORMAT, 0x60);
++	/* 翻转蓝色与红色通道 */
++	ST7701_WRITE(st7701, MIPI_DCS_SET_ADDRESS_MODE, 0x08);
++}
++
++
+ static int st7701_prepare(struct drm_panel *panel)
+ {
+ 	struct st7701 *st7701 = panel_to_st7701(panel);
+@@ -616,6 +655,7 @@
+ static int st7701_get_modes(struct drm_panel *panel,
+ 			    struct drm_connector *connector)
+ {
++	static const u32 st7701_rgb666_bus_format = MEDIA_BUS_FMT_RGB888_1X24;
+ 	struct st7701 *st7701 = panel_to_st7701(panel);
+ 	const struct drm_display_mode *desc_mode = st7701->desc->mode;
+ 	struct drm_display_mode *mode;
+@@ -633,6 +673,12 @@
+ 
+ 	connector->display_info.width_mm = desc_mode->width_mm;
+ 	connector->display_info.height_mm = desc_mode->height_mm;
++	
++	/* 关键补充：告诉 sun4i-drm 这是 18 位 RGB666 屏，并显式指定 DCLK 采样极性 */
++	drm_display_info_set_bus_formats(&connector->display_info,
++					 &st7701_rgb666_bus_format, 1);
++	connector->display_info.bus_flags = DRM_BUS_FLAG_DE_HIGH |
++					    DRM_BUS_FLAG_PIXDATA_DRIVE_POSEDGE;
+ 
+ 	/*
+ 	 * TODO: Remove once all drm drivers call
+@@ -1258,6 +1304,55 @@
+ 	.gip_sequence = wf40eswaa6mnn0_gip_sequence,
+ };
+ 
++static const struct drm_display_mode custom_21inch_mode = {
++	.clock		= 16300,
++
++	.hdisplay	= 480,
++	.hsync_start	= 480 + 10,
++	.hsync_end	= 480 + 10 + 16,
++	.htotal		= 480 + 10 + 16 + 32,
++
++	.vdisplay	= 480,
++	.vsync_start	= 480 + 15,
++	.vsync_end	= 480 + 15 + 3,
++	.vtotal		= 480 + 15 + 3 + 12,
++
++	.width_mm	= 53,
++	.height_mm	= 53,
++
++	.flags		= DRM_MODE_FLAG_NHSYNC | DRM_MODE_FLAG_NVSYNC,
++
++	.type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
++};
++
++static const struct st7701_panel_desc custom_21inch_desc = {
++	.mode = &custom_21inch_mode,
++	.panel_sleep_delay = 0,
++
++	.pv_gamma = {
++		0x00, 0x0E, 0x56, 0x0D, 0x10, 0x05, 0x05, 0x07,
++		0x07, 0x22, 0x04, 0x13, 0x12, 0x6B, 0x73, 0xFF
++	},
++	.nv_gamma = {
++		0x00, 0x0E, 0x56, 0x0D, 0x10, 0x05, 0x05, 0x07,
++		0x07, 0x22, 0x04, 0x13, 0x12, 0x6B, 0x73, 0xFF
++	},
++	.nlinv = 0,
++	.vop_uv = 5000000,
++	.vcom_uv = 912500,
++	.vgh_mv = 16000,
++	.vgl_mv = -10170,
++	.avdd_mv = 6800,
++	.avcl_mv = -4800,
++	.gamma_op_bias = OP_BIAS_MIDDLE,
++	.input_op_bias = OP_BIAS_MIN,
++	.output_op_bias = OP_BIAS_MIN,
++	.t2d_ns = 1600,
++	.t3d_ns = 10400,
++	.eot_en = true,
++	.gip_sequence = custom_21inch_gip_sequence,
++};
++
+ static void st7701_cleanup(void *data)
+ {
+ 	struct st7701 *st7701 = (struct st7701 *)data;
+@@ -1395,12 +1490,14 @@
+ 
+ static const struct of_device_id st7701_spi_of_match[] = {
+ 	{ .compatible = "anbernic,rg28xx-panel", .data = &rg28xx_desc },
++	{ .compatible = "custom,st7701s-21inch", .data = &custom_21inch_desc },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, st7701_spi_of_match);
+ 
+ static const struct spi_device_id st7701_spi_ids[] = {
+ 	{ "rg28xx-panel" },
++	{ "st7701s-21inch" },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(spi, st7701_spi_ids);

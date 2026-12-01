@@ -1,0 +1,43 @@
+#!/bin/sh
+
+case "$1" in
+  start)
+    echo "Starting USB NCM & Network ADB..."
+    ifconfig lo 127.0.0.1 up
+    mount -t configfs none /sys/kernel/config 2>/dev/null
+    mkdir -p /sys/kernel/config/usb_gadget/g1
+    cd /sys/kernel/config/usb_gadget/g1 || exit 1
+
+    echo 0x1d6b > idVendor
+    echo 0x0104 > idProduct
+
+    mkdir -p strings/0x409
+    echo "0123456789ABCDEF" > strings/0x409/serialnumber
+    echo "Allwinner" > strings/0x409/manufacturer
+    echo "V3s-NCM" > strings/0x409/product
+
+    mkdir -p configs/c.1/strings/0x409
+    echo "ncm" > configs/c.1/strings/0x409/configuration
+
+    mkdir -p functions/ncm.usb0
+    echo "02:11:22:33:44:55" > functions/ncm.usb0/dev_addr
+    echo "02:11:22:33:44:56" > functions/ncm.usb0/host_addr
+    ln -s functions/ncm.usb0 configs/c.1/
+
+    UDC_NAME=$(ls /sys/class/udc | head -n 1)
+    echo "$UDC_NAME" > UDC
+
+    sleep 1
+    ifconfig usb0 192.168.137.2 netmask 255.255.255.0 up
+    /usr/bin/adbd &
+    ;;
+  stop)
+    echo "" > /sys/kernel/config/usb_gadget/g1/UDC 2>/dev/null
+    killall adbd 2>/dev/null
+    ifconfig usb0 down 2>/dev/null
+    ;;
+  *)
+    echo "Usage: $0 {start|stop}"
+    exit 1
+    ;;
+esac
