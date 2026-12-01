@@ -44,8 +44,8 @@ cd /some/working/directory
 
 ```bash
 # 下载此项目的源代码
-git clone https://github.com/mint1944/v3lp
-cd v3lp
+git clone https://github.com/k2ane/V3LP
+cd V3LP
 ```
 
 ### 3️⃣ 获取 Buildroot 发行版
@@ -62,8 +62,8 @@ cd buildroot-x.y.z
 ### 4️⃣ 配置项目
 
 ```bash
-# 加载 V3LP/全志零号板的外部配置
-make BR2_EXTERNAL=../v3lp licheepi_zero_defconfig
+# 加载 V3LP 的外部配置
+make BR2_EXTERNAL=../V3LP squidpi_defconfig
 ```
 
 ### 5️⃣ 自定义配置（可选） ⚙️
@@ -120,12 +120,6 @@ sudo dd if=output/images/sdcard.img of=/dev/sdX bs=4M status=progress && sync
 
 1. ✅ 启用 `CedarVE H.264 encoding demo` 选项
 2. 继续完成 Buildroot 编译流程
-
-### 源代码参考
-
-演示程序的源代码托管于：[h264enc_demo](https://github.com/Unturned3/h264enc_demo)
-
----
 
 ## 📝 常见问题
 
